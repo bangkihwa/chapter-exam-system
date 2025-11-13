@@ -1,50 +1,89 @@
 import { google } from 'googleapis';
+import { readFileSync } from 'fs';
+import path from 'path';
 
 let connectionSettings: any;
+let cachedClient: any = null;
 
 async function getAccessToken() {
-  if (connectionSettings && connectionSettings.settings.expires_at && new Date(connectionSettings.settings.expires_at).getTime() > Date.now()) {
-    return connectionSettings.settings.access_token;
+  // Replit 환경에서 Replit Connectors 사용
+  if (process.env.REPLIT_CONNECTORS_HOSTNAME) {
+    if (connectionSettings && connectionSettings.settings.expires_at && new Date(connectionSettings.settings.expires_at).getTime() > Date.now()) {
+      return connectionSettings.settings.access_token;
+    }
+    
+    const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
+    const xReplitToken = process.env.REPL_IDENTITY 
+      ? 'repl ' + process.env.REPL_IDENTITY 
+      : process.env.WEB_REPL_RENEWAL 
+      ? 'depl ' + process.env.WEB_REPL_RENEWAL 
+      : null;
+
+    if (!xReplitToken) {
+      throw new Error('X_REPLIT_TOKEN not found for repl/depl');
+    }
+
+    connectionSettings = await fetch(
+      'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=google-sheet',
+      {
+        headers: {
+          'Accept': 'application/json',
+          'X_REPLIT_TOKEN': xReplitToken
+        }
+      }
+    ).then(res => res.json()).then(data => data.items?.[0]);
+
+    const accessToken = connectionSettings?.settings?.access_token || connectionSettings.settings?.oauth?.credentials?.access_token;
+
+    if (!connectionSettings || !accessToken) {
+      throw new Error('Google Sheet not connected');
+    }
+    return accessToken;
   }
   
-  const hostname = process.env.REPLIT_CONNECTORS_HOSTNAME;
-  const xReplitToken = process.env.REPL_IDENTITY 
-    ? 'repl ' + process.env.REPL_IDENTITY 
-    : process.env.WEB_REPL_RENEWAL 
-    ? 'depl ' + process.env.WEB_REPL_RENEWAL 
-    : null;
-
-  if (!xReplitToken) {
-    throw new Error('X_REPLIT_TOKEN not found for repl/depl');
-  }
-
-  connectionSettings = await fetch(
-    'https://' + hostname + '/api/v2/connection?include_secrets=true&connector_names=google-sheet',
-    {
-      headers: {
-        'Accept': 'application/json',
-        'X_REPLIT_TOKEN': xReplitToken
-      }
-    }
-  ).then(res => res.json()).then(data => data.items?.[0]);
-
-  const accessToken = connectionSettings?.settings?.access_token || connectionSettings.settings?.oauth?.credentials?.access_token;
-
-  if (!connectionSettings || !accessToken) {
-    throw new Error('Google Sheet not connected');
-  }
-  return accessToken;
+  // 로컬 환경에서는 Service Account 또는 OAuth2 사용
+  throw new Error('Google Sheets 인증이 필요합니다. Service Account JSON 파일 경로를 GOOGLE_SERVICE_ACCOUNT_PATH 환경 변수로 설정하거나, Replit 환경을 사용하세요.');
 }
 
 export async function getUncachableGoogleSheetClient() {
-  const accessToken = await getAccessToken();
+  // 캐시된 클라이언트가 있으면 재사용
+  if (cachedClient) {
+    return cachedClient;
+  }
 
-  const oauth2Client = new google.auth.OAuth2();
-  oauth2Client.setCredentials({
-    access_token: accessToken
-  });
+  // Service Account 방식 (로컬 환경)
+  if (process.env.GOOGLE_SERVICE_ACCOUNT_PATH) {
+    try {
+      const serviceAccountPath = path.resolve(process.env.GOOGLE_SERVICE_ACCOUNT_PATH);
+      const serviceAccount = JSON.parse(readFileSync(serviceAccountPath, 'utf-8'));
+      
+      const auth = new google.auth.GoogleAuth({
+        credentials: serviceAccount,
+        scopes: ['https://www.googleapis.com/auth/spreadsheets'],
+      });
+      
+      cachedClient = google.sheets({ version: 'v4', auth });
+      return cachedClient;
+    } catch (error: any) {
+      console.error('Service Account 인증 오류:', error.message);
+      throw new Error(`Service Account 인증 실패: ${error.message}`);
+    }
+  }
 
-  return google.sheets({ version: 'v4', auth: oauth2Client });
+  // OAuth2 Access Token 방식 (Replit 환경)
+  try {
+    const accessToken = await getAccessToken();
+    const oauth2Client = new google.auth.OAuth2();
+    oauth2Client.setCredentials({
+      access_token: accessToken
+    });
+    
+    cachedClient = google.sheets({ version: 'v4', auth: oauth2Client });
+    return cachedClient;
+  } catch (error: any) {
+    console.error('Google Sheets 인증 오류:', error.message);
+    throw new Error(`Google Sheets 인증 실패: ${error.message}`);
+  }
 }
 
 export async function readStudentsFromSheet(spreadsheetId: string) {

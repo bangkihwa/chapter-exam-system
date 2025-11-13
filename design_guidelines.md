@@ -41,7 +41,7 @@
   - Question count badge
   - Progress indicator (if applicable)
   - "Start Assessment" button
-- Header showing: Student name, current textbook (물리학 프리미엄)
+- Header showing: Student name, current textbook (화학 프리미엄)
 
 ### OMR Answer Input Interface
 - Split layout:

@@ -1,15 +1,15 @@
-import { pgTable, text, varchar, integer, timestamp, serial } from "drizzle-orm/pg-core";
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { relations } from "drizzle-orm";
 
 // Students table
-export const students = pgTable("students", {
-  id: serial("id").primaryKey(),
-  studentId: varchar("student_id", { length: 50 }).notNull().unique(),
+export const students = sqliteTable("students", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  studentId: text("student_id").notNull().unique(),
   studentName: text("student_name").notNull(),
   grade: text("grade").notNull(),
-  phone: varchar("phone", { length: 20 }),
+  phone: text("phone"),
 });
 
 export const studentsRelations = relations(students, ({ many }) => ({
@@ -17,23 +17,23 @@ export const studentsRelations = relations(students, ({ many }) => ({
 }));
 
 // Questions table (answer key)
-export const questions = pgTable("questions", {
-  id: serial("id").primaryKey(),
-  questionId: varchar("question_id", { length: 20 }).notNull().unique(),
+export const questions = sqliteTable("questions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  questionId: text("question_id").notNull().unique(),
   unit: text("unit").notNull(),
-  type: varchar("type", { length: 20 }).notNull(),
+  type: text("type").notNull(),
   answer: text("answer").notNull(),
   textbook: text("textbook").notNull().default("물리학 프리미엄"),
 });
 
 // Test results table
-export const testResults = pgTable("test_results", {
-  id: serial("id").primaryKey(),
-  studentId: varchar("student_id", { length: 50 }).notNull(),
+export const testResults = sqliteTable("test_results", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  studentId: text("student_id").notNull(),
   studentName: text("student_name").notNull(),
   textbook: text("textbook").notNull(),
   unit: text("unit").notNull(),
-  submittedAt: timestamp("submitted_at").notNull().defaultNow(),
+  submittedAt: integer("submitted_at", { mode: "timestamp" }).notNull().$defaultFn(() => new Date()),
   achievementRate: integer("achievement_rate").notNull(),
   score: integer("score").notNull(),
   totalQuestions: integer("total_questions").notNull(),
@@ -50,11 +50,11 @@ export const testResultsRelations = relations(testResults, ({ one }) => ({
 }));
 
 // Settings table for app configuration
-export const settings = pgTable("settings", {
-  id: serial("id").primaryKey(),
-  key: varchar("key", { length: 100 }).notNull().unique(),
+export const settings = sqliteTable("settings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  key: text("key").notNull().unique(),
   value: text("value").notNull(),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull().$defaultFn(() => new Date()),
 });
 
 export const insertSettingSchema = createInsertSchema(settings).omit({
@@ -115,21 +115,20 @@ export type Login = z.infer<typeof loginSchema>;
 
 // Constants
 export const units = [
-  "돌림힘 평형과 안정성",
-  "운동의 기술",
-  "운동 법칙",
-  "운동량&충격량",
-  "역학적 에너지",
-  "열과 에너지 & 열효율",
-  "전기장과 전위차",
-  "물질의 자성 & 전류의 자기작용",
-  "전자기 유도",
-  "빛과 물질의 이중성",
-  "에너지 준위와 스펙트럼",
-  "에너지띠와 반도체",
-  "상대성 원리",
+  "1주차 - 주기율표 & 화학식",
+  "2주차 - 원자의 구조",
+  "3주차 - 화학 결합",
+  "4주차 - 결합의 극성 & 분자모양",
+  "5주차 - 몰(mol)",
+  "6주차 - 몰농도(M)",
+  "7-8주차 - 화학 반응식",
+  "9주차 - 물의 자동이온화",
+  "10주차 - 산과 염기 기초 중화반응",
+  "11주차 - 중화 반응",
+  "12주차 - 중화 적정",
+  "13-15주차 - 화학 평형",
 ] as const;
 
 export type Unit = typeof units[number];
 
-export const TEXTBOOK_NAME = "물리학 프리미엄";
+export const TEXTBOOK_NAME = "화학 프리미엄";

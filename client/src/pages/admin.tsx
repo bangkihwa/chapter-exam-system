@@ -660,7 +660,7 @@ export default function AdminPage() {
                     문제 데이터 초기화
                   </CardTitle>
                   <CardDescription>
-                    데이터베이스에 물리학 프리미엄 16개 단원의 모든 문제를 저장합니다
+                    데이터베이스에 화학 프리미엄 16개 단원의 모든 문제를 저장합니다
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">

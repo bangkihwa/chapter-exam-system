@@ -1,6 +1,8 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { db } from "./db";
+import { questions } from "@shared/schema";
 import { loginSchema, submitTestSchema, TEXTBOOK_NAME, units } from "@shared/schema";
 import { writeResultToSheet, readStudentsFromSheet, readResultsFromSheet, readQuestionStats } from "./googleSheets";
 
@@ -77,9 +79,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const questions = await storage.getQuestionsByUnit(unit);
       const multipleChoiceQuestions = questions.filter(q => q.type === "객관식");
       
+      // 실제로 답을 입력한 문제만 필터링 (빈 답안 제외)
+      const validAnswers = answers.filter(a => a.answer && a.answer.trim() !== '');
+      
+      // 제출된 답안에 대해서만 채점
+      const submittedQuestionIds = new Set(validAnswers.map(a => a.questionId));
+      const submittedQuestions = multipleChoiceQuestions.filter(q => submittedQuestionIds.has(q.questionId));
+      
       let correctAnswers = 0;
-      const details = multipleChoiceQuestions.map(question => {
-        const studentAnswer = answers.find(a => a.questionId === question.questionId);
+      const details = submittedQuestions.map(question => {
+        const studentAnswer = validAnswers.find(a => a.questionId === question.questionId);
         const isCorrect = studentAnswer && studentAnswer.answer === question.answer;
         
         if (isCorrect) {
@@ -92,16 +101,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         
         return {
-          questionId: question.questionId,
+          questionId: question.questionId, // 전체 교재 기준 문제 번호 (1~760)
           studentAnswer: studentAnswer?.answer || "",
           correctAnswer: question.answer,
           isCorrect,
         };
       });
 
-      const totalQuestions = multipleChoiceQuestions.length;
-      const achievementRate = totalQuestions > 0 
-        ? Math.round((correctAnswers / totalQuestions) * 100)
+      // 제출된 답안 수를 기준으로 성취율 계산
+      const totalSubmitted = submittedQuestions.length;
+      const achievementRate = totalSubmitted > 0 
+        ? Math.round((correctAnswers / totalSubmitted) * 100)
         : 0;
 
       let feedback = "";
@@ -126,10 +136,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         unit,
         achievementRate,
         score: correctAnswers,
-        totalQuestions,
+        totalQuestions: totalSubmitted, // 제출된 문제 수
         correctAnswers,
         feedback,
-        answers: JSON.stringify(answers),
+        answers: JSON.stringify(validAnswers), // 실제로 입력한 답안만 저장
       });
 
       // Try to write to Google Sheets (optional, doesn't fail if unsuccessful)
@@ -153,7 +163,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       return res.json({
         score: correctAnswers,
-        totalQuestions,
+        totalQuestions: totalSubmitted, // 제출된 문제 수
         correctAnswers,
         achievementRate,
         feedback,
@@ -244,20 +254,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Initialize sample data endpoint (for development/testing)
   app.post("/api/init-data", async (req, res) => {
     try {
-      // Check if questions already exist
+      // 기존 문제 데이터 삭제 (새로운 데이터로 교체)
       const existingQuestions = await storage.getAllQuestions();
       if (existingQuestions.length > 0) {
-        return res.json({
-          message: "데이터가 이미 존재합니다.",
-          questionCount: existingQuestions.length,
-        });
+        // 기존 데이터 삭제
+        await db.delete(questions);
+        console.log(`기존 문제 ${existingQuestions.length}개 삭제 완료`);
       }
 
       // Parse the CSV data from the attached file
       const fs = await import('fs');
       const path = await import('path');
       
-      const csvPath = path.join(process.cwd(), 'attached_assets', 'Pasted---1762844187289_1762844187289.txt');
+      const csvPath = path.join(process.cwd(), 'attached_assets', 'new-questions.csv');
       
       if (!fs.existsSync(csvPath)) {
         return res.status(404).json({
@@ -277,14 +286,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      const questions = [];
+      const questionData = [];
       for (let i = startIndex + 1; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
         
         const parts = line.split(',');
         if (parts.length >= 4) {
-          questions.push({
+          questionData.push({
             questionId: parts[0].trim(),
             unit: parts[1].trim(),
             type: parts[2].trim(),
@@ -294,13 +303,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      if (questions.length > 0) {
-        await storage.createManyQuestions(questions);
+      if (questionData.length > 0) {
+        await storage.createManyQuestions(questionData);
+      }
+
+      // Set Google Sheets ID if not already set
+      const existingSpreadsheetId = await storage.getSetting("GOOGLE_SPREADSHEET_ID");
+      if (!existingSpreadsheetId) {
+        const defaultSpreadsheetId = "1Mi70D_RLWqSCqmlCl2t_yUfdiByF1ExXkLrn7SQcv7k";
+        await storage.setSetting("GOOGLE_SPREADSHEET_ID", defaultSpreadsheetId);
+        console.log(`✅ Google Sheets ID 설정 완료: ${defaultSpreadsheetId}`);
       }
 
       return res.json({
         message: "데이터 초기화 완료",
-        questionCount: questions.length,
+        questionCount: questionData.length,
+        spreadsheetIdSet: !existingSpreadsheetId,
       });
     } catch (error: any) {
       console.error('Init data error:', error);

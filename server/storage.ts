@@ -59,10 +59,17 @@ export class DatabaseStorage implements IStorage {
 
   // Question operations
   async getQuestionsByUnit(unit: string): Promise<Question[]> {
-    return await db
+    const allQuestions = await db
       .select()
       .from(questions)
       .where(eq(questions.unit, unit));
+    
+    // questionId를 숫자로 변환하여 정렬 (단원별로 순서대로)
+    return allQuestions.sort((a, b) => {
+      const aId = parseInt(a.questionId) || 0;
+      const bId = parseInt(b.questionId) || 0;
+      return aId - bId;
+    });
   }
 
   async getAllQuestions(): Promise<Question[]> {

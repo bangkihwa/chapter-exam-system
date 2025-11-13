@@ -61,23 +61,28 @@ export default function TestPage() {
   };
 
   const handleSubmit = () => {
-    if (answeredCount < totalQuestions) {
+    if (answeredCount === 0) {
       toast({
-        title: "답안 미완성",
-        description: `${totalQuestions - answeredCount}개의 문제가 남아있습니다.`,
+        title: "답안 없음",
+        description: "최소 1개 이상의 문제에 답을 입력해주세요.",
         variant: "destructive",
       });
       return;
     }
 
+    // 실제로 답을 입력한 문제만 필터링 (빈 답안 제외)
+    const validAnswers = Object.entries(answers)
+      .filter(([_, answer]) => answer && answer.trim() !== '')
+      .map(([questionId, answer]) => ({
+        questionId,
+        answer: answer as string,
+      }));
+
     const submitData: SubmitTest = {
       studentId: student.studentId,
       studentName: student.studentName,
       unit: decodedUnit,
-      answers: Object.entries(answers).map(([questionId, answer]) => ({
-        questionId,
-        answer,
-      })),
+      answers: validAnswers,
     };
 
     submitMutation.mutate(submitData);
@@ -164,7 +169,7 @@ export default function TestPage() {
                       {leftQuestion && (
                         <div className="flex items-center gap-4">
                           <div className="font-bold text-lg min-w-[4rem]">
-                            {leftIndex + 1}번
+                            {leftQuestion.questionId}번
                           </div>
                           <div className="flex gap-2">
                             {[1, 2, 3, 4, 5].map((option) => (
@@ -188,7 +193,7 @@ export default function TestPage() {
                       {rightQuestion && (
                         <div className="flex items-center gap-4">
                           <div className="font-bold text-lg min-w-[4rem]">
-                            {rightIndex + 1}번
+                            {rightQuestion.questionId}번
                           </div>
                           <div className="flex gap-2">
                             {[1, 2, 3, 4, 5].map((option) => (
@@ -219,12 +224,12 @@ export default function TestPage() {
             <Button
               size="lg"
               onClick={handleSubmit}
-              disabled={submitMutation.isPending || answeredCount < totalQuestions}
+              disabled={submitMutation.isPending || answeredCount === 0}
               className="px-12"
               data-testid="button-submit"
             >
               <Send className="w-5 h-5 mr-2" />
-              {submitMutation.isPending ? "제출 중..." : "제출하기"}
+              {submitMutation.isPending ? "제출 중..." : answeredCount > 0 ? `제출하기 (${answeredCount}개 답안)` : "제출하기"}
             </Button>
           </div>
         </div>
