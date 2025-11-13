@@ -1,0 +1,80 @@
+========================================
+🚀 GitHub 푸시 및 배포 실행 순서
+========================================
+
+【1단계: GitHub 저장소 만들기】
+
+1. 브라우저에서 https://github.com/new 접속
+2. Repository name 입력 (예: chapter-exam-system)
+3. Public 또는 Private 선택
+4. "Add a README file" 체크하지 마세요!
+5. "Create repository" 클릭
+6. 생성된 페이지에서 HTTPS URL 복사
+   예: https://github.com/your-username/chapter-exam-system.git
+
+
+【2단계: PowerShell에서 실행】
+
+아래 명령어를 복사해서 실행하세요.
+(복사한 GitHub URL로 변경하세요!)
+
+git remote add origin https://github.com/your-username/repo-name.git
+git branch -M main
+git push -u origin main
+
+※ 인증 요청 시:
+   - GitHub 사용자 이름 입력
+   - 비밀번호 대신 Personal Access Token 입력
+     (생성: GitHub > Settings > Developer settings > 
+      Personal access tokens > Tokens (classic) > Generate new token)
+
+
+【3단계: Railway로 배포】
+
+1. https://railway.app 접속
+2. "Start a New Project" 클릭
+3. "Login with GitHub" 선택
+4. "New Project" > "Deploy from GitHub repo"
+5. 방금 만든 저장소 선택
+6. "Deploy Now" 클릭
+
+
+【4단계: PostgreSQL 데이터베이스 추가】
+
+1. Railway 대시보드에서 "New" 버튼 클릭
+2. "Database" > "Add PostgreSQL" 클릭
+3. 생성 완료까지 대기 (1-2분)
+
+
+【5단계: 환경 변수 설정】
+
+1. 메인 서비스(웹 서비스) 클릭
+2. "Variables" 탭 클릭
+3. 다음 변수 추가:
+
+   DATABASE_URL:
+   - PostgreSQL 서비스 클릭
+   - "Variables" 탭에서 DATABASE_URL 값 복사
+   - 메인 서비스 Variables에 추가
+
+   NODE_ENV:
+   - Name: NODE_ENV
+   - Value: production
+
+
+【6단계: 배포 확인 및 초기화】
+
+1. Railway "Settings" > "Domains"에서 URL 확인
+2. https://your-app.railway.app 접속
+3. https://your-app.railway.app/admin 접속
+4. 관리자 비밀번호: 3721
+5. "문제 데이터 초기화" 버튼 클릭
+
+
+========================================
+✅ 완료!
+========================================
+
+학생 페이지: https://your-app.railway.app
+관리자 페이지: https://your-app.railway.app/admin
+

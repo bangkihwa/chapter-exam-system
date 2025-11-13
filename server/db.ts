@@ -9,14 +9,17 @@ let db: any;
 let sqlite: any = null;
 
 async function initDatabase() {
-  if (process.env.DATABASE_URL) {
+  // Vercel Postgres는 POSTGRES_URL을 사용
+  const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  
+  if (databaseUrl) {
     // PostgreSQL (배포 환경)
     const schema = await import("@shared/schema-pg");
     const { Pool, neonConfig } = await import('@neondatabase/serverless');
     const ws = await import('ws');
     
     neonConfig.webSocketConstructor = ws.default;
-    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    const pool = new Pool({ connectionString: databaseUrl });
     
     const { drizzle: drizzlePg } = await import('drizzle-orm/neon-serverless');
     db = drizzlePg(pool, { schema });
